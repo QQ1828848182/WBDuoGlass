@@ -160,7 +160,7 @@ final class AppModel: ObservableObject {
             var states: [String: Bool] = [:]
             var byFile: [String: [String: String]] = [:]
             for key in GlassKey.allCases {
-                states[key.rawValue] = WBABStore.isKeyOn(key.rawValue, inPreferences: prefs)
+                states[key.rawValue] = WBABStore.isKey(on: key.rawValue, inPreferences: prefs)
                 byFile[key.rawValue] = WBABStore.values(forKey: key.rawValue, inPreferences: prefs)
             }
             return (states, byFile)
@@ -254,7 +254,7 @@ final class AppModel: ObservableObject {
         busy = true
         do {
             let name = try WBABStore.backupPreferences(prefs)
-            appendLog("已备份：\(name ?? "?")")
+            appendLog("已备份：\(name)")
             refreshBackups()
             lastError = nil
         } catch {
@@ -272,7 +272,7 @@ final class AppModel: ObservableObject {
         }
         busy = true
         do {
-            let ok = try WBABStore.restoreBackup(named: name, toPreferences: prefs)
+            let ok = try WBABStore.restoreBackupNamed(name, toPreferences: prefs)
             appendLog(ok ? "已还原备份 \(name)" : "还原失败")
             if !ok { lastError = "还原失败" }
             await reloadStates(prefs: prefs, quiet: true)
