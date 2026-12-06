@@ -42,9 +42,12 @@ enum WBLaunchLog {
     }
 
     static func installCrashHandler() {
-        NSSetUncaughtExceptionHandler { exception in
-            append("EXCEPTION \(exception.name.rawValue): \(exception.reason ?? "")")
-            append(exception.callStackSymbols.joined(separator: "\n"))
-        }
+        NSSetUncaughtExceptionHandler(wbUncaughtExceptionHandler)
     }
+}
+
+/// 必须是全局函数：NSSetUncaughtExceptionHandler 需要不带捕获的 C 函数指针。
+private func wbUncaughtExceptionHandler(_ exception: NSException) {
+    WBLaunchLog.append("EXCEPTION \(exception.name.rawValue): \(exception.reason ?? "")")
+    WBLaunchLog.append(exception.callStackSymbols.joined(separator: "\n"))
 }
