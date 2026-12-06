@@ -73,10 +73,29 @@ static BOOL WBWritePlist(NSDictionary *plist, NSString *path, NSError **error) {
 + (NSArray<NSString *> *)accountsInPreferences:(NSString *)prefsDir {
     NSMutableOrderedSet<NSString *> *uids = [NSMutableOrderedSet orderedSet];
     NSArray<NSString *> *items = [NSFileManager.defaultManager contentsOfDirectoryAtPath:prefsDir error:nil];
+    // 1) 文件名里的 uid：任意 *WBAB2Configuration.plist（Global 除外），不限定下划线。
     for (NSString *name in items) {
-        if ([name hasSuffix:@"_WBAB2Configuration.plist"]) {
-            NSString *uid = [name stringByReplacingOccurrencesOfString:@"_WBAB2Configuration.plist" withString:@""];
-            if (uid.length) [uids addObject:uid];
+        if (![name hasSuffix:@"WBAB2Configuration.plist"]) continue;
+        if ([name isEqualToString:@"WBAB2GlobalConfiguration.plist"]) continue;
+        NSString *base = [name stringByDeletingPathExtension];
+        NSRange r = [base rangeOfString:@"WBAB2Configuration" options:NSBackwardsSearch];
+        if (r.location == NSNotFound) continue;
+        NSString *prefix = [base substringToIndex:r.location];
+        prefix = [prefix stringByTrimmingCharactersInSet:
+                  [NSCharacterSet characterSetWithCharactersInString:@"_- "]];
+        NSRegularExpression *re = [NSRegularExpression regularExpressionWithPattern:@"(\\d{5,12})$"
+                                                                            options:0 error:nil];
+        NSTextCheckingResult *m = [re firstMatchInString:prefix options:0
+                                                   range:NSMakeRange(0, prefix.length)];
+        if (m) [uids addObject:[prefix substringWithRange:m.range]];
+        else if (prefix.length) [uids addObject:prefix];
+    }
+    // 2) Alchemy 会话里的 uid：com.mobileconfig.alchemy.session-user-<uid>。
+    NSString *mainPath = [prefsDir stringByAppendingPathComponent:@"com.sina.weibo.plist"];
+    NSDictionary *main = WBReadPlist(mainPath);
+    for (NSString *k in main) {
+        if ([k hasPrefix:kAlchemyPrefix] && k.length > kAlchemyPrefix.length) {
+            [uids addObject:[k substringFromIndex:kAlchemyPrefix.length]];
         }
     }
     return uids.array;
@@ -85,21 +104,30 @@ static BOOL WBWritePlist(NSDictionary *plist, NSString *path, NSError **error) {
 + (NSArray<WBABFile *> *)abFilesInPreferences:(NSString *)prefsDir {
     if (!prefsDir.length) return @[];
     NSMutableArray<WBABFile *> *files = [NSMutableArray array];
-    NSString *global = [prefsDir stringByAppendingPathComponent:@"WBAB2GlobalConfiguration.plist"];
-    if ([[NSFileManager defaultManager] fileExistsAtPath:global]) {
+    NSArray<NSString *> *items = [NSFileManager.defaultManager contentsOfDirectoryAtPath:prefsDir error:nil];
+    for (NSString *name in items) {
+        BOOL isGlobal = [name isEqualToString:@"WBAB2GlobalConfiguration.plist"];
+        if (!isGlobal && ![name hasSuffix:@"WBAB2Configuration.plist"]) continue;
         WBABFile *f = [WBABFile new];
-        f.path = global; f.name = global.lastPathComponent; f.uid = @"Global";
-        f.dict = WBReadPlist(global)[kABDictKey] ?: @{};
+        f.path = [prefsDir stringByAppendingPathComponent:name];
+        f.name = name;
+        if (isGlobal) {
+            f.uid = @"Global";
+        } else {
+            NSString *base = [name stringByDeletingPathExtension];
+            NSRange r = [base rangeOfString:@"WBAB2Configuration" options:NSBackwardsSearch];
+            NSString *prefix = r.location == NSNotFound ? base : [base substringToIndex:r.location];
+            prefix = [prefix stringByTrimmingCharactersInSet:
+                      [NSCharacterSet characterSetWithCharactersInString:@"_- "]];
+            f.uid = prefix.length ? prefix : name;
+        }
+        NSDictionary *root = WBReadPlist(f.path);
+        f.dict = root[kABDictKey] ?: @{};
         [files addObject:f];
     }
-    for (NSString *uid in [self accountsInPreferences:prefsDir]) {
-        NSString *path = [prefsDir stringByAppendingPathComponent:
-                          [NSString stringWithFormat:@"%@_WBAB2Configuration.plist", uid]];
-        WBABFile *f = [WBABFile new];
-        f.path = path; f.name = path.lastPathComponent; f.uid = uid;
-        f.dict = WBReadPlist(path)[kABDictKey] ?: @{};
-        [files addObject:f];
-    }
+    [files sortUsingComparator:^NSComparisonResult(WBABFile *a, WBABFile *b) {
+        return [a.name compare:b.name];
+    }];
     for (WBABFile *f in files) {
         NSString *lg = [self stringValueForKey:@"p_current_liquidGlass_tab_enable" inDict:f.dict];
         NSString *gs = [self stringValueForKey:@"p_feed_detail_dyna_bottom_bar_glass_search_enable" inDict:f.dict];
@@ -210,7 +238,12 @@ static NSString *WBSnapshotKey(NSString *prefsDir, NSString *key) {
     NSString *value = on ? @"true" : @"false";
     id alchemyValue = @(on);
 
-    for (WBABFile *f in [self abFilesInPreferences:prefsDir]) {
+    NSArray<WBABFile *> *abFiles = [self abFilesInPreferences:prefsDir];
+    if (!abFiles.count && ![[NSFileManager defaultManager] fileExistsAtPath:
+                            [prefsDir stringByAppendingPathComponent:@"com.sina.weibo.plist"]]) {
+        return [WBWriteResult fail:@"没有找到 WBAB2 配置文件或 com.sina.weibo.plist"];
+    }
+    for (WBABFile *f in abFiles) {
         NSMutableDictionary *root = WBReadPlist(f.path);
         if (!root) { error = [NSError errorWithDomain:@"WBDuoGlass" code:2
                                              userInfo:@{NSLocalizedDescriptionKey:

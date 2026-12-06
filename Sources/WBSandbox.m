@@ -363,9 +363,18 @@ NSArray<NSString *> *WBPreferencesDirectories(NSString **diagnostic) {
         for (NSString *name in items) {
             if ([name hasSuffix:@"WBAB2Configuration.plist"]) abCount++;
         }
+        NSMutableArray<NSString *> *wbNames = [NSMutableArray array];
+        for (NSString *name in items) {
+            if ([name containsString:@"WBAB"] || [name hasPrefix:@"com.sina.weibo"]) {
+                [wbNames addObject:name];
+            }
+        }
         [log appendFormat:@"Preferences 可进入，共 %lu 个文件，其中 AB 配置 %lu 个\n",
          (unsigned long)items.count, (unsigned long)abCount];
-        if (abCount > 0) [result addObject:prefs];
+        [log appendFormat:@"相关文件：%@\n", wbNames.count ? [wbNames componentsJoinedByString:@", "] : @"（无）"];
+        BOOL hasMain = [[NSFileManager defaultManager] fileExistsAtPath:
+                        [prefs stringByAppendingPathComponent:@"com.sina.weibo.plist"]];
+        if (abCount > 0 || hasMain) [result addObject:prefs];
     } else {
         [log appendFormat:@"Preferences 打不开 errno=%d (%s)\n", errno, strerror(errno)];
     }
