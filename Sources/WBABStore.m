@@ -407,6 +407,19 @@ static NSString *WBSnapshotKey(NSString *prefsDir, NSString *key) {
                        paths:copied];
 }
 
++ (NSArray<NSDictionary *> *)listBackups {
+    NSString *root = [self backupRoot];
+    NSArray<NSString *> *dirs = [NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil];
+    NSMutableArray *out = [NSMutableArray array];
+    NSArray<NSString *> *sorted = [dirs sortedArrayUsingSelector:@selector(compare:)];
+    for (NSString *name in [sorted reverseObjectEnumerator]) {
+        NSString *path = [root stringByAppendingPathComponent:name];
+        NSNumber *size = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil][NSFileSize];
+        [out addObject:@{@"name": name, @"path": path, @"size": size ?: @0}];
+    }
+    return out;
+}
+
 + (WBWriteResult *)restoreBackupNamed:(NSString *)name toPreferences:(NSString *)prefsDir {
     NSString *src = [[self backupRoot] stringByAppendingPathComponent:name];
     NSFileManager *fm = NSFileManager.defaultManager;
