@@ -19,9 +19,13 @@
 #include <objc/message.h>
 #include <objc/runtime.h>
 
-// SDK 不带 xpc 头文件，这里只需要一个类型和构造函数。
+// Linux 的 Theos SDK 不带 xpc 头；iOS SDK 有，直接用它。
+#if __has_include(<xpc/xpc.h>)
+#include <xpc/xpc.h>
+#else
 typedef void *xpc_object_t;
 extern xpc_object_t xpc_string_create(const char *string);
+#endif
 
 static NSString *const kDefaultGroup = @"group.com.example.wbduoglass";
 static NSString *const kOverrideKey = @"wbduoglass.appGroupOverride";
