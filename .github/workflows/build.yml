@@ -34,7 +34,7 @@ jobs:
           rm -f WBDuoGlass.ipa
           zip -qr WBDuoGlass.ipa Payload
           # ad-hoc 签名 + 嵌入 App Group entitlements（TrollStore 可直接使用）
-          codesign --force --sign - --entitlements WBDuoGlass.entitlements "$APP"
+          codesign --force --sign - --entitlements WBDuoGlass.entitlements Payload/WBDuoGlass.app
           rm -f WBDuoGlass-signed.ipa
           zip -qr WBDuoGlass-signed.ipa Payload
           ls -lh *.ipa
