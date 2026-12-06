@@ -321,6 +321,12 @@ static NSString *WBContainerIdentity(NSString *container) {
 
 NSArray<NSString *> *WBPreferencesDirectories(NSString **diagnostic) {
     NSMutableString *log = [NSMutableString string];
+    if (!WBResolvedAppGroup()) {
+        [log appendString:@"没有可用的 App Group：本 App 的签名里没有 application-groups，或 Group 容器不存在。\n"
+                          @"沙盒逃逸需要至少一个可用的 App Group，请用含 App Groups 的证书重签，或使用 TrollStore。\n"];
+        if (diagnostic) *diagnostic = log;
+        return @[];
+    }
     NSString *container = WBWeiboDataContainer(&log);
     if (!container) {
         if (diagnostic) *diagnostic = log;

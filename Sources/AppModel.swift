@@ -302,6 +302,8 @@ final class AppModel: ObservableObject {
             text += "\n【日志】\n" + log
         }
         text += "\n【启动日志】\n" + WBLaunchLog.recent()
+        let boot = NSHomeDirectory() + "/Documents/WBDuoGlass-boot.log"
+        text += "\n【dyld 启动标记】\n" + ((try? String(contentsOfFile: boot, encoding: .utf8)) ?? "(无：进程可能没到 main 就被杀了)")
         return text
     }
 }
