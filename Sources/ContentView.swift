@@ -145,6 +145,11 @@ struct ContentView: View {
                       title: "微博容器",
                       value: model.containerPath.map(Self.shortContainer) ?? "未定位")
             Divider().padding(.leading, 42)
+            statusRow(icon: "square.stack.3d.up",
+                      iconColor: .indigo,
+                      title: "App Group",
+                      value: model.groupName ?? "未解析（签名里没有可用的 Group）")
+            Divider().padding(.leading, 42)
             statusRow(icon: "person.2",
                       iconColor: .purple,
                       title: "账号",
