@@ -48,7 +48,6 @@ struct ContentView: View {
     @State private var showDiagnostics = false
     @State private var showGroupEditor = false
     @State private var groupDraft = ""
-    @State private var pendingRestore: String?
 
     var body: some View {
         NavigationStack {
@@ -59,7 +58,6 @@ struct ContentView: View {
                         heroCard
                         statusCard
                         switchSection
-                        backupCard
                         tipsCard
                         footer
                     }
@@ -128,20 +126,6 @@ struct ContentView: View {
         } message: {
             Text(model.lastError ?? "")
         }
-        .alert("还原备份", isPresented: Binding(
-            get: { pendingRestore != nil },
-            set: { if !$0 { pendingRestore = nil } }
-        )) {
-            Button("取消", role: .cancel) { pendingRestore = nil }
-            Button("还原", role: .destructive) {
-                if let name = pendingRestore {
-                    pendingRestore = nil
-                    Task { await model.restoreBackup(name) }
-                }
-            }
-        } message: {
-            Text("将用「\(pendingRestore ?? "")」覆盖当前的 AB 配置与 com.sina.weibo.plist。")
-        }
         .animation(.spring(response: 0.35, dampingFraction: 0.85), value: model.keyStates)
         .animation(.easeInOut(duration: 0.25), value: model.cacheLocked)
     }
@@ -209,10 +193,10 @@ struct ContentView: View {
                              color: model.sandboxReady ? .green : .orange,
                              title: "沙盒",
                              value: model.sandboxReady ? "已连接" : "未连接")
-                    statTile(icon: "person.2.fill",
-                             color: .purple,
-                             title: "账号",
-                             value: model.accounts.isEmpty ? "无" : "\(model.accounts.count) 个")
+                    statTile(icon: "internaldrive.fill",
+                             color: .blue,
+                             title: "容器",
+                             value: model.containerPath == nil ? "未定位" : "已定位")
                     statTile(icon: model.cacheLocked ? "lock.fill" : "lock.open.fill",
                              color: model.cacheLocked ? .orange : .teal,
                              title: "缓存",
@@ -228,10 +212,6 @@ struct ContentView: View {
                     infoRow(icon: "square.stack.3d.up.fill", color: .indigo,
                             title: "App Group",
                             value: model.groupName ?? "未解析")
-                    infoRow(icon: "person.text.rectangle",
-                            color: .secondary,
-                            title: "账号列表",
-                            value: model.accounts.isEmpty ? "无" : model.accounts.joined(separator: " / "))
                 }
             }
         }
@@ -397,72 +377,6 @@ struct ContentView: View {
                 Task { await model.setSwitch(key, on: newValue) }
             }
         )
-    }
-
-    // MARK: - 备份
-
-    private var backupCard: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack {
-                Text("备份")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 4)
-                Spacer()
-                Button {
-                    UIImpactFeedbackGenerator(style: .light).impactOccurred()
-                    Task { await model.backupNow() }
-                } label: {
-                    Label("立即备份", systemImage: "square.and.arrow.down")
-                        .font(.caption.weight(.semibold))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(wbAccent.opacity(0.12), in: Capsule())
-                        .foregroundStyle(wbAccent)
-                }
-                .disabled(!model.sandboxReady || model.busy)
-            }
-
-            WBCard(padding: 0) {
-                if model.backups.isEmpty {
-                    HStack(spacing: 10) {
-                        Image(systemName: "tray")
-                            .foregroundStyle(.tertiary)
-                        Text("还没有备份。首次写入前建议先备份。")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                    }
-                    .padding(16)
-                } else {
-                    VStack(spacing: 0) {
-                        ForEach(Array(model.backups.prefix(4).enumerated()), id: \.element.id) { index, item in
-                            if index > 0 { Divider().padding(.leading, 48) }
-                            HStack(spacing: 10) {
-                                Image(systemName: "clock.arrow.circlepath")
-                                    .font(.system(size: 12, weight: .semibold))
-                                    .foregroundStyle(.secondary)
-                                    .frame(width: 28, height: 28)
-                                    .background(Color(.tertiarySystemGroupedBackground),
-                                                in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-                                VStack(alignment: .leading, spacing: 1) {
-                                    Text(item.name).font(.caption.monospaced())
-                                    Text(item.sizeText)
-                                        .font(.caption2)
-                                        .foregroundStyle(.tertiary)
-                                }
-                                Spacer()
-                                Button("还原") { pendingRestore = item.name }
-                                    .font(.caption.weight(.semibold))
-                                    .disabled(model.busy)
-                            }
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 10)
-                        }
-                    }
-                }
-            }
-        }
     }
 
     // MARK: - 提示

@@ -41,18 +41,6 @@ enum GlassKey: String, CaseIterable, Identifiable, Sendable {
     var isPrimary: Bool { self == .liquidTab }
 }
 
-/// 一份备份的展示信息。
-struct BackupInfo: Identifiable, Sendable {
-    let name: String
-    let size: Int64
-    var id: String { name }
-
-    var sizeText: String {
-        size > 1_048_576 ? String(format: "%.1f MB", Double(size) / 1_048_576)
-                         : String(format: "%.0f KB", Double(size) / 1024)
-    }
-}
-
 @MainActor
 final class AppModel: ObservableObject {
     // 环境
@@ -60,7 +48,6 @@ final class AppModel: ObservableObject {
     @Published var sandboxReady = false
     @Published var containerPath: String?
     @Published var prefsPath: String?
-    @Published var accounts: [String] = []
     @Published var groupName: String?
 
     // 开关状态
@@ -70,7 +57,6 @@ final class AppModel: ObservableObject {
     // 缓存锁 / 备份 / 日志
     @Published var lockAfterWrite: Bool
     @Published var cacheLocked = false
-    @Published var backups: [BackupInfo] = []
     @Published var busy = false
     @Published var log = ""
     @Published var lastError: String?
@@ -83,7 +69,6 @@ final class AppModel: ObservableObject {
         systemDescription = "\(info.operatingSystemVersionString) · \(Self.deviceModel()) · v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")"
         let saved = defaults.object(forKey: kLockAfterWrite)
         lockAfterWrite = saved == nil ? true : defaults.bool(forKey: kLockAfterWrite)
-        refreshBackups()
     }
 
     private static func deviceModel() -> String {
@@ -115,7 +100,7 @@ final class AppModel: ObservableObject {
     var statusLine: String {
         if busy { return "正在检测…" }
         if !sandboxReady { return lastError ?? "尚未连接" }
-        return "已连接 · \(accounts.count) 个账号"
+        return "已连接"
     }
 
     // MARK: - 环境检测
@@ -126,19 +111,17 @@ final class AppModel: ObservableObject {
         appendLog("开始检测环境…")
         WBLaunchLog.append("bootstrap start")
 
-        let snapshot = await Task.detached { () -> (String?, String, [String], String, String?) in
+        let snapshot = await Task.detached { () -> (String?, String, String?) in
             var prefsDiag: NSString?
             let dirs = WBPreferencesDirectories(&prefsDiag)
             let prefs = dirs.first
             WBLaunchLog.append("container probe done: " + (prefs ?? "nil"))
-            let accounts = prefs.map { WBABStore.accounts(inPreferences: $0) } ?? []
-            return (prefs, prefsDiag as String? ?? "", accounts, "", WBResolvedAppGroup())
+            return (prefs, prefsDiag as String? ?? "", WBResolvedAppGroup())
         }.value
 
         prefsPath = snapshot.0
         containerPath = snapshot.0?.components(separatedBy: "Library/Preferences").first
-        groupName = snapshot.4
-        accounts = snapshot.2
+        groupName = snapshot.2
 
         if let prefs = snapshot.0 {
             await reloadStates(prefs: prefs, quiet: true)
@@ -151,7 +134,6 @@ final class AppModel: ObservableObject {
             lastError = "没有找到微博的 Preferences 目录"
         }
         WBLaunchLog.append("bootstrap done: prefs=" + (snapshot.0 ?? "nil"))
-        refreshBackups()
         busy = false
     }
 
@@ -235,50 +217,6 @@ final class AppModel: ObservableObject {
             cacheLocked = false
             appendLog("缓存已解锁，微博可以恢复从服务端同步 AB 配置。")
         }
-    }
-
-    // MARK: - 备份
-
-    func refreshBackups() {
-        let list = WBABStore.listBackups()
-        backups = list.map { dict in
-            BackupInfo(name: dict["name"] as? String ?? "?",
-                       size: (dict["size"] as? NSNumber)?.int64Value ?? 0)
-        }
-    }
-
-    func backupNow() async {
-        guard let prefs = prefsPath else {
-            lastError = "未定位微博容器"
-            return
-        }
-        busy = true
-        let result = WBABStore.backupPreferences(prefs)
-        appendLog(result.ok ? "已备份：\(result.message)" : "备份失败：\(result.message)")
-        if result.ok {
-            refreshBackups()
-            lastError = nil
-        } else {
-            lastError = result.message
-        }
-        busy = false
-    }
-
-    func restoreBackup(_ name: String) async {
-        guard let prefs = prefsPath else { return }
-        if WBABStore.weiboRunning() {
-            lastError = "微博正在运行，请先退出再还原。"
-            return
-        }
-        busy = true
-        let result = WBABStore.restoreBackupNamed(name, toPreferences: prefs)
-        appendLog(result.message)
-        if result.ok {
-            await reloadStates(prefs: prefs, quiet: true)
-        } else {
-            lastError = result.message
-        }
-        busy = false
     }
 
     // MARK: - App Group
