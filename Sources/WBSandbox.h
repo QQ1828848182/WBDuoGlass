@@ -40,4 +40,7 @@ BOOL WBProcessIsRunning(NSString *name);
 /// 完整诊断文本（App Group、容器、偏好目录、授权结果）。
 NSString *WBAppGroupDiagnostics(void);
 
+/// 容器文件清单：Library、Preferences 列表 + 全容器搜 WBAB2 / com.sina.weibo 文件。
+NSString *WBContainerListing(NSString *_Nullable container, NSString *_Nullable *_Nullable diagnostic);
+
 NS_ASSUME_NONNULL_END

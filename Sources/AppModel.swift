@@ -80,7 +80,7 @@ final class AppModel: ObservableObject {
 
     init() {
         let info = ProcessInfo.processInfo
-        systemDescription = "\(info.operatingSystemVersionString) · \(Self.deviceModel())"
+        systemDescription = "\(info.operatingSystemVersionString) · \(Self.deviceModel()) · v\(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")"
         let saved = defaults.object(forKey: kLockAfterWrite)
         lockAfterWrite = saved == nil ? true : defaults.bool(forKey: kLockAfterWrite)
         refreshBackups()
@@ -301,6 +301,8 @@ final class AppModel: ObservableObject {
         if !log.isEmpty {
             text += "\n【日志】\n" + log
         }
+        var listingDiag: NSString?
+        text += "\n【容器文件清单】\n" + WBContainerListing(containerPath, &listingDiag)
         text += "\n【启动日志】\n" + WBLaunchLog.recent()
         let boot = NSHomeDirectory() + "/Documents/WBDuoGlass-boot.log"
         text += "\n【dyld 启动标记】\n" + ((try? String(contentsOfFile: boot, encoding: .utf8)) ?? "(无：进程可能没到 main 就被杀了)")

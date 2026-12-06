@@ -465,3 +465,78 @@ NSString *WBAppGroupDiagnostics(void) {
     [out appendFormat:@"\n微博进程：%@\n", WBProcessIsRunning(@"Weibo") ? @"运行中" : @"未运行"];
     return out;
 }
+
+#pragma mark - 容器清单（诊断）
+
+static void WBListDir(NSMutableString *out, NSString *dir, NSUInteger limit, NSString *title) {
+    [out appendFormat:@"\n── %@ ──\n", title];
+    NSArray<NSString *> *items = [NSFileManager.defaultManager contentsOfDirectoryAtPath:dir error:nil];
+    if (!items.count) { [out appendString:@"(空或打不开)\n"]; return; }
+    NSArray *sorted = [items sortedArrayUsingSelector:@selector(compare:)];
+    NSUInteger shown = 0;
+    for (NSString *name in sorted) {
+        if (shown++ >= limit) { [out appendFormat:@"…共 %lu 项\n", (unsigned long)items.count]; break; }
+        struct stat st;
+        NSString *full = [dir stringByAppendingPathComponent:name];
+        lstat(full.fileSystemRepresentation, &st);
+        [out appendFormat:@"%@ %@\n", name, S_ISDIR(st.st_mode) ? @"/" : @""];
+    }
+}
+
+static void WBScanForNames(NSMutableString *out, NSString *dir, int depth,
+                           NSUInteger *budget, NSMutableArray<NSString *> *hits) {
+    if (depth > 6 || *budget == 0 || hits.count >= 40) return;
+    DIR *d = opendir(dir.fileSystemRepresentation);
+    if (!d) return;
+    struct dirent *entry;
+    while ((entry = readdir(d)) != NULL) {
+        const char *raw = entry->d_name;
+        if (raw[0] == '.' && (raw[1] == '\0' || (raw[1] == '.' && raw[2] == '\0'))) continue;
+        if (*budget == 0) break;
+        (*budget)--;
+        NSString *name = [NSString stringWithUTF8String:raw];
+        if (!name.length) continue;
+        NSString *full = [dir stringByAppendingPathComponent:name];
+        if ([name containsString:@"WBAB2"] || [name isEqualToString:@"com.sina.weibo.plist"]) {
+            [hits addObject:full];
+        }
+        struct stat st;
+        BOOL isDir = (entry->d_type == DT_DIR);
+        if (entry->d_type == DT_UNKNOWN && lstat(full.fileSystemRepresentation, &st) == 0) {
+            isDir = S_ISDIR(st.st_mode);
+        }
+        if (isDir) WBScanForNames(out, full, depth + 1, budget, hits);
+    }
+    closedir(d);
+}
+
+NSString *WBContainerListing(NSString *container, NSString **_Nullable diagnostic) {
+    NSMutableString *out = [NSMutableString string];
+    if (!container.length) {
+        if (diagnostic) *diagnostic = @"没有容器路径";
+        return out;
+    }
+    int64_t token = WBGrantAccess(container, nil);
+    [out appendFormat:@"容器：%@\n授权：%@\n身份：%@\n",
+     container, token >= 0 ? @"成功" : @"失败", WBContainerIdentity(container)];
+    if (token < 0) {
+        if (diagnostic) *diagnostic = out;
+        return out;
+    }
+    WBListDir(out, [container stringByAppendingPathComponent:@"Library"], 60, @"Library");
+    WBListDir(out, [container stringByAppendingPathComponent:@"Library/Preferences"], 120, @"Preferences");
+    WBListDir(out, [container stringByAppendingPathComponent:@"Documents"], 30, @"Documents");
+
+    NSMutableArray<NSString *> *hits = [NSMutableArray array];
+    NSUInteger budget = 120000;
+    WBScanForNames(out, container, 0, &budget, hits);
+    [out appendString:@"\n── 全容器命中 WBAB2 / com.sina.weibo.plist ──\n"];
+    if (hits.count) {
+        for (NSString *h in hits) [out appendFormat:@"%@\n", h];
+    } else {
+        [out appendString:@"(一个都没找到)\n"];
+    }
+    WBReleaseAccess(token);
+    if (diagnostic) *diagnostic = out;
+    return out;
+}
