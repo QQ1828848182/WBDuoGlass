@@ -379,7 +379,14 @@ NSArray<NSString *> *WBPreferencesDirectories(NSString **diagnostic) {
         [log appendFormat:@"Preferences 打不开 errno=%d (%s)\n", errno, strerror(errno)];
     }
 
-    WBReleaseAccess(token);
+    // 关键：不要释放 token。后续读取/写入 plist 都在这个沙盒扩展覆盖范围内，
+    // 一旦 release，fileExists / NSData 读取会全部失败（表现为账号 0、找不到配置文件）。
+    // 进程退出后 handle 自动失效，不需要手动清理。
+    if (result.count) {
+        [log appendString:@"沙盒扩展 token 已保留（进程存活期间有效）\n"];
+    } else {
+        WBReleaseAccess(token);
+    }
     if (diagnostic) *diagnostic = log;
     return result;
 }
