@@ -285,6 +285,10 @@ static NSString *WBSnapshotKey(NSString *prefsDir, NSString *key) {
         }
     }
 
+    if (!changed.count) {
+        return [WBWriteResult fail:[NSString stringWithFormat:
+                                   @"没有匹配的配置文件，%@ 未写入。请把「诊断」页内容发我。", key]];
+    }
     return [WBWriteResult ok:[NSString stringWithFormat:@"%@ = %@，已写 %lu 个文件",
                              key, on ? @"true" : @"false", (unsigned long)changed.count]
                        paths:changed];
