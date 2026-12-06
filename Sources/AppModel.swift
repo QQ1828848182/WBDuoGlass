@@ -124,14 +124,15 @@ final class AppModel: ObservableObject {
         guard !busy else { return }
         busy = true
         appendLog("开始检测环境…")
+        WBLaunchLog.append("bootstrap start")
 
         let snapshot = await Task.detached { () -> (String?, String, [String], String, String?) in
             var prefsDiag: NSString?
             let dirs = WBPreferencesDirectories(&prefsDiag)
             let prefs = dirs.first
+            WBLaunchLog.append("container probe done: " + (prefs ?? "nil"))
             let accounts = prefs.map { WBABStore.accounts(inPreferences: $0) } ?? []
-            let groupDiag = WBAppGroupDiagnostics()
-            return (prefs, prefsDiag as String? ?? "", accounts, groupDiag, WBResolvedAppGroup())
+            return (prefs, prefsDiag as String? ?? "", accounts, "", WBResolvedAppGroup())
         }.value
 
         prefsPath = snapshot.0
@@ -149,7 +150,7 @@ final class AppModel: ObservableObject {
             appendSection("定位失败", snapshot.1)
             lastError = "没有找到微博的 Preferences 目录"
         }
-        appendSection("沙盒诊断", snapshot.3)
+        WBLaunchLog.append("bootstrap done: prefs=" + (snapshot.0 ?? "nil"))
         refreshBackups()
         busy = false
     }
@@ -300,6 +301,7 @@ final class AppModel: ObservableObject {
         if !log.isEmpty {
             text += "\n【日志】\n" + log
         }
+        text += "\n【启动日志】\n" + WBLaunchLog.recent()
         return text
     }
 }

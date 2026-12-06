@@ -59,7 +59,14 @@ xcodebuild -project WBDuoGlass.xcodeproj -scheme WBDuoGlass \
   -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO
 ```
 
-也可以在 GitHub Actions 里构建：推送到 `main` 会生成未签名与 ad-hoc 签名的 IPA（Artifacts）。
+也可以在 GitHub Actions 里构建：推送到 `main` 会生成**未签名** IPA（Artifacts），由你自己的签名工具重签。
+
+### 安装与闪退排查
+
+- 未签名 IPA 不能直接装，必须用 AltStore / SideStore / Sideloadly / TrollStore 等重签。
+- 沙盒逃逸依赖 App Group：免费 Apple ID 的证书不能加 App Groups，重签后本工具无法读取微博容器（App 会正常打开，但显示「未定位」）。
+- 如果要真正生效，签名所用的证书/描述文件必须至少包含一个 App Group，或用 TrollStore（ldid 签名）。
+- 如果**打开即闪退**：多为签名/entitlements 与原签名冲突（例如把带 App Group 的包用不支持 App Groups 的证书重签）。装未签名包后让工具重签即可；仍闪退请在「文件」App 里找到 `微博玻璃开关/WBDuoGlass-launch.log` 并反馈。
 
 ## 鸣谢
 
