@@ -60,9 +60,9 @@ NS_ASSUME_NONNULL_BEGIN
 + (NSString *)diagnosticsInPreferences:(NSString *)prefsDir;
 
 /// 备份 / 还原。
-+ (NSString *_Nullable)backupPreferences:(NSString *)prefsDir error:(NSError **)error;
++ (WBWriteResult *)backupPreferences:(NSString *)prefsDir;
 + (NSArray<NSDictionary *> *)listBackups;
-+ (BOOL)restoreBackupNamed:(NSString *)name toPreferences:(NSString *)prefsDir error:(NSError **)error;
++ (WBWriteResult *)restoreBackupNamed:(NSString *)name toPreferences:(NSString *)prefsDir;
 
 /// 写入前要确认微博已退出（否则启动后会用内存里的实验表覆盖）。
 + (BOOL)weiboRunning;

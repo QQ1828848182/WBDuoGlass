@@ -363,12 +363,8 @@ static NSString *WBSnapshotKey(NSString *prefsDir, NSString *key) {
     return [docs stringByAppendingPathComponent:@"Backups/WBDuoGlass"];
 }
 
-+ (NSString *_Nullable)backupPreferences:(NSString *)prefsDir error:(NSError **)error {
-    if (!prefsDir.length) {
-        if (error) *error = [NSError errorWithDomain:@"WBDuoGlass" code:10
-                                            userInfo:@{NSLocalizedDescriptionKey: @"没有定位到微博偏好目录"}];
-        return nil;
-    }
++ (WBWriteResult *)backupPreferences:(NSString *)prefsDir {
+    if (!prefsDir.length) return [WBWriteResult fail:@"没有定位到微博偏好目录"];
     NSDateFormatter *fmt = [NSDateFormatter new];
     fmt.dateFormat = @"yyyyMMdd-HHmmss";
     NSString *name = [fmt stringFromDate:[NSDate date]];
@@ -376,17 +372,15 @@ static NSString *WBSnapshotKey(NSString *prefsDir, NSString *key) {
     NSFileManager *fm = NSFileManager.defaultManager;
     NSError *err = nil;
     if (![fm createDirectoryAtPath:dir withIntermediateDirectories:YES attributes:nil error:&err]) {
-        if (error) *error = err ?: [NSError errorWithDomain:@"WBDuoGlass" code:11
-                                                    userInfo:@{NSLocalizedDescriptionKey: @"创建备份目录失败"}];
-        return nil;
+        return [WBWriteResult fail:[NSString stringWithFormat:@"创建备份目录失败：%@",
+                                     err.localizedDescription ?: @"未知错误"]];
     }
 
     NSMutableDictionary *manifest = [NSMutableDictionary dictionary];
     manifest[@"prefs"] = prefsDir;
     manifest[@"date"] = name;
     NSMutableArray *copied = [NSMutableArray array];
-    NSArray<WBABFile *> *files = [self abFilesInPreferences:prefsDir];
-    for (WBABFile *f in files) {
+    for (WBABFile *f in [self abFilesInPreferences:prefsDir]) {
         NSData *data = [NSData dataWithContentsOfFile:f.path options:0 error:nil];
         if (!data) continue;
         NSString *dst = [dir stringByAppendingPathComponent:f.name];
@@ -408,44 +402,33 @@ static NSString *WBSnapshotKey(NSString *prefsDir, NSString *key) {
         [fm removeItemAtPath:[[self backupRoot] stringByAppendingPathComponent:sorted.firstObject] error:nil];
         [sorted removeObjectAtIndex:0];
     }
-    return name;
+    if (!copied.count) return [WBWriteResult fail:@"没有可备份的配置文件"];
+    return [WBWriteResult ok:[NSString stringWithFormat:@"%@（%lu 个文件）", name, (unsigned long)copied.count]
+                       paths:copied];
 }
 
-+ (NSArray<NSDictionary *> *)listBackups {
-    NSString *root = [self backupRoot];
-    NSArray<NSString *> *dirs = [NSFileManager.defaultManager contentsOfDirectoryAtPath:root error:nil];
-    NSMutableArray *out = [NSMutableArray array];
-    for (NSString *name in [dirs sortedArrayUsingSelector:@selector(compare:)].reverseObjectEnumerator) {
-        // 中文文件名或临时文件跳过
-        NSString *path = [root stringByAppendingPathComponent:name];
-        NSNumber *size = [[NSFileManager defaultManager] attributesOfItemAtPath:path error:nil][NSFileSize];
-        [out addObject:@{@"name": name, @"path": path, @"size": size ?: @0}];
-    }
-    return out;
-}
-
-+ (BOOL)restoreBackupNamed:(NSString *)name toPreferences:(NSString *)prefsDir error:(NSError **)error {
++ (WBWriteResult *)restoreBackupNamed:(NSString *)name toPreferences:(NSString *)prefsDir {
     NSString *src = [[self backupRoot] stringByAppendingPathComponent:name];
     NSFileManager *fm = NSFileManager.defaultManager;
-    if (![fm fileExistsAtPath:src]) { if (error) *error = [NSError errorWithDomain:@"WBDuoGlass" code:12 userInfo:@{NSLocalizedDescriptionKey: @"备份不存在"}]; return NO; }
+    if (![fm fileExistsAtPath:src]) return [WBWriteResult fail:@"备份不存在"];
     // 先解锁目标文件
     WBSetPrefsLocked(prefsDir, NO);
     NSArray<NSString *> *files = [fm contentsOfDirectoryAtPath:src error:nil];
-    NSMutableArray *copy = [NSMutableArray array];
+    NSMutableArray<NSString *> *copied = [NSMutableArray array];
     for (NSString *file in files) {
         if (![file hasSuffix:@".plist"]) continue;
         NSString *dst = [prefsDir stringByAppendingPathComponent:file];
         if ([fm fileExistsAtPath:dst]) [fm removeItemAtPath:dst error:nil];
-        NSError *copyErr = nil;
-        if (![fm copyItemAtPath:[src stringByAppendingPathComponent:file] toPath:dst error:&copyErr]) {
-            if (error) *error = copyErr ?: [NSError errorWithDomain:@"WBDuoGlass" code:13
-                                                            userInfo:@{NSLocalizedDescriptionKey: @"复制备份失败"}];
-            return NO;
+        NSError *err = nil;
+        if (![fm copyItemAtPath:[src stringByAppendingPathComponent:file] toPath:dst error:&err]) {
+            return [WBWriteResult fail:[NSString stringWithFormat:@"复制备份失败：%@",
+                                        err.localizedDescription ?: @"未知错误"]];
         }
         chmod(dst.fileSystemRepresentation, 0600);
-        [copy addObject:file];
+        [copied addObject:file];
     }
-    return copy.count > 0;
+    if (!copied.count) return [WBWriteResult fail:@"备份里没有 plist"];
+    return [WBWriteResult ok:[NSString stringWithFormat:@"已还原 %@", name] paths:copied];
 }
 
 @end

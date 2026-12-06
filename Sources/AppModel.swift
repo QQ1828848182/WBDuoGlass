@@ -252,14 +252,13 @@ final class AppModel: ObservableObject {
             return
         }
         busy = true
-        do {
-            let name = try WBABStore.backupPreferences(prefs)
-            appendLog("已备份：\(name)")
+        let result = WBABStore.backupPreferences(prefs)
+        appendLog(result.ok ? "已备份：\(result.message)" : "备份失败：\(result.message)")
+        if result.ok {
             refreshBackups()
             lastError = nil
-        } catch {
-            lastError = "备份失败：\(error.localizedDescription)"
-            appendLog(lastError!)
+        } else {
+            lastError = result.message
         }
         busy = false
     }
@@ -271,13 +270,12 @@ final class AppModel: ObservableObject {
             return
         }
         busy = true
-        do {
-            let ok = try WBABStore.restoreBackupNamed(name, toPreferences: prefs)
-            appendLog(ok ? "已还原备份 \(name)" : "还原失败")
-            if !ok { lastError = "还原失败" }
+        let result = WBABStore.restoreBackupNamed(name, toPreferences: prefs)
+        appendLog(result.message)
+        if result.ok {
             await reloadStates(prefs: prefs, quiet: true)
-        } catch {
-            lastError = "还原失败：\(error.localizedDescription)"
+        } else {
+            lastError = result.message
         }
         busy = false
     }
