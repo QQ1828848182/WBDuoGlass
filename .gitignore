@@ -6,7 +6,7 @@ xcuserdata/
 .DS_Store
 
 # XcodeGen 从 project.yml 生成，不入库（clone 后执行 xcodegen generate 即可）
-WCDuoGlass.xcodeproj/
+WBDuoGlass.xcodeproj/
 
 # 打包 / 签名产物
 *.ipa
